@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>纸飞机雨</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 引入优雅的衬线与手写体字体，营造诗意浪漫氛围 */
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600&family=Cormorant+Garamond:ital,wght@0,400;1,400&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #161026;
+            font-family: 'Noto Serif SC', serif;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 诗意文字呼吸浮现动画 */
+        @keyframes poetic-breathe {
+            0%, 100% {
+                opacity: 0.72;
+                transform: translateY(0px);
+                text-shadow: 0 0 18px rgba(255, 220, 235, 0.35);
+            }
+            50% {
+                opacity: 0.96;
+                transform: translateY(-3px);
+                text-shadow: 0 0 28px rgba(255, 210, 235, 0.65);
+            }
+        }
+
+        .poetic-text {
+            animation: poetic-breathe 6s ease-in-out infinite;
+            transition: opacity 0.8s ease, transform 0.8s ease;
+        }
+
+        .poetic-fade-out {
+            opacity: 0 !important;
+            transform: translateY(6px) !important;
+        }
+
+        /* 极简玻璃微光胶囊 */
+        .whisper-pill {
+            background: rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 8px 32px rgba(15, 10, 30, 0.25);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 全屏唯美渲染画布 -->
+    <div id="canvas-container">
+        <canvas id="romanticCanvas"></canvas>
+    </div>
+
+    <!-- 极致纯净的诗意前景层 -->
+    <div id="ui-layer" class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-6 sm:p-10 transition-opacity duration-700">
+        
+        <!-- 顶部极简控制胶囊（几乎透明，不打扰画面） -->
+        <div class="flex items-center justify-between w-full">
+            <div class="text-white/40 text-xs tracking-[0.25em] font-light hidden sm:block" style="font-family: 'Cormorant Garamond', 'Noto Serif SC', serif;">
+                STARLIGHT PAPER PLANES
+            </div>
+
+            <div class="ml-auto flex items-center gap-2.5 pointer-events-auto">
+                <!-- 切换浪漫氛围色调 -->
+                <button id="btn-palette" class="whisper-pill px-3.5 py-1.5 rounded-full text-xs text-white/75 hover:text-white hover:bg-white/10 transition flex items-center gap-1.5 cursor-pointer">
+                    <span id="palette-dot" class="w-2 h-2 rounded-full bg-rose-300 shadow-[0_0_8px_#fda4af]"></span>
+                    <span id="palette-name">玫瑰粉紫暮光</span>
+                </button>
+
+                <!-- 一键纯享全屏（隐藏所有文字与按钮） -->
+                <button id="btn-pure" title="隐藏文字，纯享画面" class="whisper-pill px-3 py-1.5 rounded-full text-xs text-white/65 hover:text-white hover:bg-white/10 transition cursor-pointer">
+                    纯享
+                </button>
+            </div>
+        </div>
+
+        <!-- 底部浪漫诗意寄语（点击可轻柔切换下一句情话） -->
+        <div class="flex flex-col items-center text-center mb-2 sm:mb-4">
+            <p id="poem-line" class="poetic-text pointer-events-auto cursor-pointer text-white/90 text-base sm:text-xl font-light tracking-[0.22em] px-4 py-2 leading-relaxed">
+                小飞机载着对你的心动，爱播
+            </p>
+            <span class="text-[11px] text-white/30 tracking-[0.2em] mt-1 font-light">
+                放飞星光
+            </span>
+        </div>
+    </div>
+
+    <!-- 纯享模式下的极微弱恢复按钮 -->
+    <button id="btn-exit-pure" class="hidden fixed top-6 right-6 z-20 whisper-pill px-3.5 py-1.5 rounded-full text-xs text-white/60 hover:text-white transition cursor-pointer">
+        显示诗语
+    </button>
+
+    <script>
+        /**
+         * ============================================================================
+         * 唯美浪漫 · 满屏纸飞机星河雨引擎 (HTML5 Canvas)
+         * 设计哲学：克制、轻盈、温柔、高呼吸感、无噪音、细腻光影
+         * ============================================================================
+         */
+
+        const canvas = document.getElementById('romanticCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 浪漫诗句轮播库
+        const POEMS = [
+            "星河万里，每一架小飞机都载着对你的心动",
+            "晚风轻踩着云朵，把全世界的温柔折成纸飞机寄给你",
+            "愿你眼眸有星辰，心中有山海，所念皆如愿",
+            "漫天星光奔赴而来，而我只奔赴向你",
+            "把未说出口的喜欢，折进每一缕掠过夜空的微光里",
+            "世界很喧嚣，但此刻这片星空只为你安静闪烁"
+        ];
+
+        // 三套温柔高级的浪漫夜空/晚霞配色方案
+        const PALETTES = {
+            twilight: {
+                name: '玫瑰粉紫暮光',
+                dotColor: '#fda4af',
+                skyTop: '#130d24',
+                skyMid: '#2a183b',
+                skyLow: '#5c2b4d',
+                skyBottom: '#8f4762',
+                glow1: 'rgba(244, 114, 182, 0.22)',
+                glow2: 'rgba(167, 139, 250, 0.18)',
+                bokehColors: ['rgba(253, 164, 175, 0.14)', 'rgba(240, 171, 252, 0.12)', 'rgba(254, 240, 138, 0.10)'],
+                planeColors: ['#fff1f2', '#ffe4e6', '#fae8ff', '#fef9c3'],
+                trailColors: ['rgba(253, 164, 175, ', 'rgba(240, 171, 252, ', 'rgba(254, 215, 170, '],
+                petalColor: 'rgba(255, 205, 220, 0.55)'
+            },
+            champagne: {
+                name: '香槟金星河',
+                dotColor: '#fde68a',
+                skyTop: '#0d0e1c',
+                skyMid: '#1c1936',
+                skyLow: '#3b2847',
+                skyBottom: '#6b4453',
+                glow1: 'rgba(251, 191, 36, 0.18)',
+                glow2: 'rgba(244, 114, 182, 0.15)',
+                bokehColors: ['rgba(254, 240, 138, 0.15)', 'rgba(253, 186, 116, 0.12)', 'rgba(255, 228, 230, 0.12)'],
+                planeColors: ['#fffbeb', '#fef3c7', '#fff1f2', '#ffffff'],
+                trailColors: ['rgba(253, 224, 71, ', 'rgba(253, 186, 116, ', 'rgba(255, 241, 242, '],
+                petalColor: 'rgba(254, 240, 138, 0.48)'
+            },
+            mistBlue: {
+                name: '樱花雾霭蓝',
+                dotColor: '#bae6fd',
+                skyTop: '#0b1326',
+                skyMid: '#162647',
+                skyLow: '#2b416b',
+                skyBottom: '#57587d',
+                glow1: 'rgba(125, 211, 252, 0.18)',
+                glow2: 'rgba(244, 114, 182, 0.16)',
+                bokehColors: ['rgba(186, 230, 253, 0.15)', 'rgba(251, 207, 232, 0.14)', 'rgba(221, 214, 254, 0.12)'],
+                planeColors: ['#f0f9ff', '#fdf2f8', '#f5f3ff', '#ffffff'],
+                trailColors: ['rgba(186, 230, 253, ', 'rgba(249, 168, 212, ', 'rgba(196, 181, 253, '],
+                petalColor: 'rgba(251, 207, 232, 0.55)'
+            }
+        };
+
+        const PALETTE_KEYS = ['twilight', 'champagne', 'mistBlue'];
+
+        const STATE = {
+            width: window.innerWidth,
+            height: window.innerHeight,
+            dpr: Math.min(window.devicePixelRatio || 1, 2),
+            paletteKey: 'twilight',
+            poemIndex: 0,
+            time: 0,
+            lastSpawnTouch: 0
+        };
+
+        // --- 1. 梦幻散景光斑 (Bokeh) ---
+        class BokehOrb {
+            constructor() {
+                this.reset(true);
+            }
+            reset(initial = false) {
+                this.x = Math.random() * STATE.width;
+                this.y = initial ? Math.random() * STATE.height : STATE.height + 60;
+                this.radius = 18 + Math.random() * 55;
+                this.vy = -(0.15 + Math.random() * 0.28);
+                this.vx = (Math.random() - 0.5) * 0.2;
+                this.phase = Math.random() * Math.PI * 2;
+                this.colorIdx = Math.floor(Math.random() * 3);
+            }
+            update() {
+                this.x += this.vx + Math.sin(STATE.time * 0.01 + this.phase) * 0.15;
+                this.y += this.vy;
+                if (this.y < -this.radius * 2) {
+                    this.reset(false);
+                }
+            }
+            draw(ctx) {
+                const palette = PALETTES[STATE.paletteKey];
+                const color = palette.bokehColors[this.colorIdx];
+                const pulse = 0.85 + Math.sin(STATE.time * 0.02 + this.phase) * 0.15;
+                const r = this.radius * pulse;
+
+                const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, r);
+                grad.addColorStop(0, color);
+                grad.addColorStop(0.7, color);
+                grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // --- 2. 呼吸星辰 ---
+        class TwinkleStar {
+            constructor() {
+                this.x = Math.random() * STATE.width;
+                this.y = Math.random() * (STATE.height * 0.82);
+                this.size = 0.6 + Math.random() * 1.6;
+                this.phase = Math.random() * Math.PI * 2;
+                this.speed = 0.015 + Math.random() * 0.025;
+                this.isCross = Math.random() < 0.18; // 少数星辰带十字星芒
+            }
+            draw(ctx) {
+                const alpha = 0.25 + (Math.sin(STATE.time * this.speed + this.phase) * 0.5 + 0.5) * 0.65;
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = '#ffffff';
+
+                if (this.isCross) {
+                    const s = this.size * 2.6;
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y - s);
+                    ctx.quadraticCurveTo(this.x, this.y, this.x + s, this.y);
+                    ctx.quadraticCurveTo(this.x, this.y, this.x, this.y + s);
+                    ctx.quadraticCurveTo(this.x, this.y, this.x - s, this.y);
+                    ctx.quadraticCurveTo(this.x, this.y, this.x, this.y - s);
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+
+        // --- 3. 飘落花瓣与心形星尘粒子 ---
+        class RomanticParticle {
+            constructor(x, y, vx, vy, kind = 'dust') {
+                this.x = x;
+                this.y = y;
+                this.vx = vx;
+                this.vy = vy;
+                this.kind = kind; // 'dust' | 'petal' | 'heart'
+                this.size = kind === 'heart' ? (4 + Math.random() * 3) : (kind === 'petal' ? (3 + Math.random() * 2.5) : (1.2 + Math.random() * 1.8));
+                this.life = kind === 'petal' ? (240 + Math.random() * 160) : (45 + Math.random() * 35);
+                this.maxLife = this.life;
+                this.rotation = Math.random() * Math.PI * 2;
+                this.vRot = (Math.random() - 0.5) * 0.04;
+                this.swayPhase = Math.random() * Math.PI * 2;
+            }
+
+            update() {
+                if (this.kind === 'petal') {
+                    this.x += this.vx + Math.sin(STATE.time * 0.02 + this.swayPhase) * 0.45;
+                    this.y += this.vy;
+                } else if (this.kind === 'heart') {
+                    this.x += this.vx + Math.sin(STATE.time * 0.05 + this.swayPhase) * 0.3;
+                    this.y += this.vy - 0.15; // 爱心微微向上飘浮
+                } else {
+                    this.x += this.vx;
+                    this.y += this.vy;
+                }
+                this.rotation += this.vRot;
+                this.life--;
+            }
+
+            draw(ctx) {
+                const progress = Math.max(0, this.life / this.maxLife);
+                if (progress <= 0) return;
+
+                const palette = PALETTES[STATE.paletteKey];
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+                ctx.globalAlpha = progress * (this.kind === 'petal' ? 0.65 : 0.85);
+
+                if (this.kind === 'heart') {
+                    // 绘制小巧透明的发光爱心
+                    const s = this.size * (0.7 + progress * 0.3);
+                    ctx.fillStyle = '#fda4af';
+                    ctx.shadowBlur = 8;
+                    ctx.shadowColor = '#f43f5e';
+                    ctx.beginPath();
+                    ctx.moveTo(0, s * 0.35);
+                    ctx.bezierCurveTo(-s, -s * 0.5, -s * 1.6, s * 0.4, 0, s * 1.35);
+                    ctx.bezierCurveTo(s * 1.6, s * 0.4, s, -s * 0.5, 0, s * 0.35);
+                    ctx.fill();
+                } else if (this.kind === 'petal') {
+                    // 樱花花瓣剪影
+                    ctx.fillStyle = palette.petalColor;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -this.size);
+                    ctx.bezierCurveTo(this.size * 0.9, -this.size * 0.4, this.size * 0.7, this.size * 0.8, 0, this.size);
+                    ctx.bezierCurveTo(-this.size * 0.7, this.size * 0.8, -this.size * 0.9, -this.size * 0.4, 0, -this.size);
+                    ctx.fill();
+                } else {
+                    // 细腻星尘微光点
+                    ctx.fillStyle = '#fffbeb';
+                    ctx.shadowBlur = 6;
+                    ctx.shadowColor = '#fde68a';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.size * progress, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        // --- 4. 轻触夜空时扩散的温柔星光涟漪 ---
+        class SoftRipple {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.radius = 4;
+                this.maxRadius = 75;
+                this.life = 1.0;
+            }
+            update() {
+                this.radius += (this.maxRadius - this.radius) * 0.06;
+                this.life -= 0.018;
+            }
+            draw(ctx) {
+                if (this.life <= 0) return;
+                ctx.save();
+                ctx.strokeStyle = `rgba(255, 228, 230, ${this.life * 0.45})`;
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        // --- 5. 精致小巧的折纸飞机 & 迷你客机类 ---
+        class RomanticPaperPlane {
+            constructor(options = {}) {
+                this.reset(options);
+            }
+
+            reset(options = {}) {
+                // 景深层级: 0 = 远景极小微光(10px), 1 = 中景轻盈小飞机(16px), 2 = 近景精致折纸飞机(24px)
+                this.layer = options.layer !== undefined
+                    ? options.layer
+                    : (Math.random() < 0.42 ? 0 : (Math.random() < 0.82 ? 1 : 2));
+
+                // 尺寸严格控制在小巧精致范围 (11px ~ 25px)
+                const sizeRanges = [
+                    [10, 13],
+                    [14, 18],
+                    [19, 25]
+                ];
+                const [minS, maxS] = sizeRanges[this.layer];
+                this.size = options.size || (minS + Math.random() * (maxS - minS));
+
+                // 机型：75% 经典浪漫折纸飞机，25% 迷你流星小客机
+                this.kind = options.kind || (Math.random() < 0.78 ? 'origami' : 'miniJet');
+
+                // 速度轻柔舒缓，绝不急促
+                const baseSpeeds = [1.05, 1.65, 2.35];
+                this.speed = (options.speed || baseSpeeds[this.layer]) * (0.85 + Math.random() * 0.3);
+
+                // 起始坐标与飞行方向
+                if (options.startX !== undefined && options.startY !== undefined) {
+                    // 指尖轻点放飞：向斜上方或斜前方优雅飞入星空
+                    this.x = options.startX;
+                    this.y = options.startY;
+                    this.baseAngle = options.angle !== undefined
+                        ? options.angle
+                        : (-Math.PI * 0.22 + (Math.random() - 0.5) * 0.45);
+                } else {
+                    // 满屏纸飞机雨：从左上方/上方轻盈斜向飘落划过夜空 (约 32° ~ 52°)
+                    this.baseAngle = (Math.PI * 0.22) + (Math.random() - 0.5) * 0.22;
+                    if (Math.random() < 0.65) {
+                        this.x = Math.random() * STATE.width * 1.15 - STATE.width * 0.25;
+                        this.y = -30 - Math.random() * 140;
+                    } else {
+                        this.x = -30 - Math.random() * 100;
+                        this.y = Math.random() * STATE.height * 0.65;
+                    }
+                }
+
+                // 优雅正弦波浪飘动参数，模拟微风吹拂
+                this.waveAmp = 0.08 + Math.random() * 0.1;
+                this.waveFreq = 0.022 + Math.random() * 0.018;
+                this.wavePhase = Math.random() * Math.PI * 2;
+                this.currentAngle = this.baseAngle;
+
+                // 分配柔美色彩
+                const palette = PALETTES[STATE.paletteKey];
+                this.bodyColor = palette.planeColors[Math.floor(Math.random() * palette.planeColors.length)];
+                this.trailPrefix = palette.trailColors[Math.floor(Math.random() * palette.trailColors.length)];
+
+                // 丝绸般长尾迹坐标历史
+                this.trail = [];
+                this.maxTrail = this.layer === 0 ? 18 : (this.layer === 1 ? 28 : 38);
+                this.age = 0;
+            }
+
+            update(particles) {
+                this.age++;
+
+                // 微风正弦摆动，让飞行轨迹如丝绸般柔美灵动
+                const sway = Math.sin(this.age * this.waveFreq + this.wavePhase) * this.waveAmp;
+                this.currentAngle = this.baseAngle + sway;
+
+                this.x += Math.cos(this.currentAngle) * this.speed;
+                this.y += Math.sin(this.currentAngle) * this.speed;
+
+                // 记录机尾点用于绘制丝滑渐变拖尾
+                const tailDist = this.size * 0.55;
+                const tx = this.x - Math.cos(this.currentAngle) * tailDist;
+                const ty = this.y - Math.sin(this.currentAngle) * tailDist;
+
+                this.trail.push({ x: tx, y: ty });
+                if (this.trail.length > this.maxTrail) {
+                    this.trail.shift();
+                }
+
+                // 偶尔洒落细腻星尘或小爱心
+                if (this.layer >= 1 && Math.random() < (this.layer === 2 ? 0.12 : 0.04)) {
+                    const isHeart = Math.random() < 0.16;
+                    particles.push(new RomanticParticle(
+                        tx,
+                        ty,
+                        (Math.random() - 0.5) * 0.35,
+                        (Math.random() - 0.5) * 0.35,
+                        isHeart ? 'heart' : 'dust'
+                    ));
+                }
+            }
+
+            isOutOfBounds() {
+                const pad = 160;
+                return (
+                    this.x > STATE.width + pad ||
+                    this.y > STATE.height + pad ||
+                    this.x < -pad ||
+                    this.y < -pad * 1.5
+                );
+            }
+
+            drawTrail(ctx) {
+                if (this.trail.length < 2) return;
+
+                ctx.save();
+                ctx.lineCap = 'round';
+                const maxAlpha = this.layer === 0 ? 0.22 : (this.layer === 1 ? 0.42 : 0.62);
+
+                for (let i = 1; i < this.trail.length; i++) {
+                    const p0 = this.trail[i - 1];
+                    const p1 = this.trail[i];
+                    const ratio = i / this.trail.length;
+
+                    ctx.beginPath();
+                    ctx.moveTo(p0.x, p0.y);
+                    ctx.lineTo(p1.x, p1.y);
+                    ctx.strokeStyle = `${this.trailPrefix}${(ratio * maxAlpha).toFixed(3)})`;
+                    ctx.lineWidth = ratio * (this.size * 0.14);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            draw(ctx) {
+                // 1. 绘制丝绸星尘尾迹
+                this.drawTrail(ctx);
+
+                // 2. 绘制小巧精致的飞机本体
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.currentAngle);
+
+                // 轻微呼吸侧倾感（通过垂直缩放模拟三维微侧身）
+                const bank = 0.88 + Math.sin(this.age * this.waveFreq + this.wavePhase) * 0.12;
+                ctx.scale(1, bank);
+
+                const alpha = this.layer === 0 ? 0.48 : (this.layer === 1 ? 0.82 : 0.96);
+                ctx.globalAlpha = alpha;
+
+                if (this.layer >= 1) {
+                    ctx.shadowBlur = this.layer === 2 ? 12 : 6;
+                    ctx.shadowColor = this.bodyColor;
+                }
+
+                const s = this.size;
+
+                if (this.kind === 'origami') {
+                    // 经典折纸飞机（立体双翼折痕明暗质感）
+                    // 上翼面（明亮珍珠白/樱花粉）
+                    ctx.fillStyle = this.bodyColor;
+                    ctx.beginPath();
+                    ctx.moveTo(s * 0.65, 0);          // 机头尖端
+                    ctx.lineTo(-s * 0.55, -s * 0.48); // 左后翼尖
+                    ctx.lineTo(-s * 0.32, -s * 0.08); // 折痕内凹
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // 中央机身折纸阴影面（营造立体折纸感）
+                    ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+                    ctx.beginPath();
+                    ctx.moveTo(s * 0.65, 0);
+                    ctx.lineTo(-s * 0.32, -s * 0.08);
+                    ctx.lineTo(-s * 0.45, s * 0.08);
+                    ctx.lineTo(-s * 0.32, s * 0.08);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // 下翼面（柔和微光）
+                    ctx.fillStyle = this.bodyColor;
+                    ctx.beginPath();
+                    ctx.moveTo(s * 0.65, 0);
+                    ctx.lineTo(-s * 0.32, s * 0.08);
+                    ctx.lineTo(-s * 0.55, s * 0.48);
+                    ctx.closePath();
+                    ctx.fill();
+                } else {
+                    // 迷你浪漫流星小客机（极简圆润流线剪影）
+                    ctx.fillStyle = this.bodyColor;
+
+                    // 柔美后掠翼
+                    ctx.beginPath();
+                    ctx.moveTo(s * 0.1, 0);
+                    ctx.lineTo(-s * 0.25, -s * 0.55);
+                    ctx.lineTo(-s * 0.38, -s * 0.5);
+                    ctx.lineTo(-s * 0.15, 0);
+                    ctx.lineTo(-s * 0.38, s * 0.5);
+                    ctx.lineTo(-s * 0.25, s * 0.55);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // 小尾翼
+                    ctx.beginPath();
+                    ctx.moveTo(-s * 0.38, 0);
+                    ctx.lineTo(-s * 0.56, -s * 0.22);
+                    ctx.lineTo(-s * 0.52, 0);
+                    ctx.lineTo(-s * 0.56, s * 0.22);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // 圆润水滴机身
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, s * 0.55, s * 0.11, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // 机头一点温柔星芒微光
+                if (this.layer === 2) {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(s * 0.62, 0, 1.3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        // --- 6. 场景集合与初始化 ---
+        let stars = [];
+        let bokehOrbs = [];
+        let planes = [];
+        let particles = [];
+        let ripples = [];
+
+        const MAX_PLANES = 48; // 恰到好处的满屏浪漫密度，绝不拥挤杂乱
+
+        function resizeCanvas() {
+            STATE.width = window.innerWidth;
+            STATE.height = window.innerHeight;
+            STATE.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            canvas.width = Math.floor(STATE.width * STATE.dpr);
+            canvas.height = Math.floor(STATE.height * STATE.dpr);
+            ctx.setTransform(STATE.dpr, 0, 0, STATE.dpr, 0, 0);
+
+            stars = Array.from({ length: 95 }, () => new TwinkleStar());
+            bokehOrbs = Array.from({ length: 16 }, () => new BokehOrb());
+        }
+
+        // 绘制柔美渐变夜空与晚霞光晕
+        function drawRomanticSky() {
+            const p = PALETTES[STATE.paletteKey];
+
+            // 1. 丝滑四段式暮光夜空渐变
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, STATE.height);
+            skyGrad.addColorStop(0, p.skyTop);
+            skyGrad.addColorStop(0.42, p.skyMid);
+            skyGrad.addColorStop(0.78, p.skyLow);
+            skyGrad.addColorStop(1, p.skyBottom);
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, STATE.width, STATE.height);
+
+            // 2. 柔光星云晚霞晕染
+            const g1 = ctx.createRadialGradient(
+                STATE.width * 0.3, STATE.height * 0.75, 10,
+                STATE.width * 0.3, STATE.height * 0.75, STATE.width * 0.65
+            );
+            g1.addColorStop(0, p.glow1);
+            g1.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g1;
+            ctx.fillRect(0, 0, STATE.width, STATE.height);
+
+            const g2 = ctx.createRadialGradient(
+                STATE.width * 0.78, STATE.height * 0.25, 10,
+                STATE.width * 0.78, STATE.height * 0.25, STATE.width * 0.55
+            );
+            g2.addColorStop(0, p.glow2);
+            g2.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g2;
+            ctx.fillRect(0, 0, STATE.width, STATE.height);
+
+            // 3. 呼吸星辰
+            for (let i = 0; i < stars.length; i++) {
+                stars[i].draw(ctx);
+            }
+
+            // 4. 漂浮梦幻散景光斑
+            for (let i = 0; i < bokehOrbs.length; i++) {
+                bokehOrbs[i].update();
+                bokehOrbs[i].draw(ctx);
+            }
+        }
+
+        // 指尖轻点时，温柔放飞一小群小纸飞机与星光涟漪
+        function releaseWishPlanes(x, y) {
+            ripples.push(new SoftRipple(x, y));
+
+            // 放飞 4 架小巧折纸飞机，呈扇形飞向星空深处
+            const count = 4;
+            for (let i = 0; i < count; i++) {
+                const spread = (i - (count - 1) / 2) * 0.16;
+                planes.push(new RomanticPaperPlane({
+                    layer: i === 1 || i === 2 ? 2 : 1,
+                    kind: 'origami',
+                    startX: x + (Math.random() - 0.5) * 14,
+                    startY: y + (Math.random() - 0.5) * 14,
+                    angle: -Math.PI * 0.24 + spread,
+                    speed: 1.9 + Math.random() * 0.6
+                }));
+            }
+
+            // 散落几颗温柔星尘与小爱心
+            for (let i = 0; i < 10; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const spd = 0.4 + Math.random() * 1.1;
+                particles.push(new RomanticParticle(
+                    x,
+                    y,
+                    Math.cos(a) * spd,
+                    Math.sin(a) * spd,
+                    i % 4 === 0 ? 'heart' : 'dust'
+                ));
+            }
+        }
+
+        // --- 7. 主渲染循环 ---
+        function animate() {
+            STATE.time++;
+
+            // 1. 绘制浪漫夜空与散景光斑
+            drawRomanticSky();
+
+            // 2. 持续轻柔补充小纸飞机雨
+            if (planes.length < MAX_PLANES && Math.random() < 0.22) {
+                planes.push(new RomanticPaperPlane());
+            }
+
+            // 3. 持续飘落零星樱花花瓣
+            if (particles.length < 130 && Math.random() < 0.16) {
+                particles.push(new RomanticParticle(
+                    Math.random() * STATE.width,
+                    -15,
+                    (Math.random() - 0.5) * 0.3,
+                    0.45 + Math.random() * 0.45,
+                    'petal'
+                ));
+            }
+
+            // 4. 更新并绘制触控星光涟漪
+            for (let i = ripples.length - 1; i >= 0; i--) {
+                ripples[i].update();
+                ripples[i].draw(ctx);
+                if (ripples[i].life <= 0) {
+                    ripples.splice(i, 1);
+                }
+            }
+
+            // 5. 更新并绘制花瓣与爱心星尘
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                particles[i].draw(ctx);
+                if (particles[i].life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            // 6. 按景深由远及近绘制小飞机群
+            planes.sort((a, b) => a.layer - b.layer);
+            for (let i = planes.length - 1; i >= 0; i--) {
+                const p = planes[i];
+                p.update(particles);
+                p.draw(ctx);
+                if (p.isOutOfBounds()) {
+                    planes.splice(i, 1);
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // --- 8. 极简优雅的交互事件 ---
+        window.addEventListener('resize', resizeCanvas);
+
+        // 轻点屏幕放飞愿望纸飞机
+        canvas.addEventListener('pointerdown', (e) => {
+            releaseWishPlanes(e.clientX, e.clientY);
+        });
+
+        // 轻滑屏幕沿指尖轨迹放飞纸飞机（低频率，保持画面纯净）
+        canvas.addEventListener('pointermove', (e) => {
+            if (e.buttons === 1 || e.pointerType === 'touch') {
+                const now = Date.now();
+                if (now - STATE.lastSpawnTouch > 420) {
+                    STATE.lastSpawnTouch = now;
+                    releaseWishPlanes(e.clientX, e.clientY);
+                }
+            }
+        });
+
+        // 浪漫寄语
+        const poemEl = document.getElementById('poem-line');
+        poemEl.addEventListener('click', (e) => {
+            e.stopPropagation();
+            poemEl.classList.add('poetic-fade-out');
+            setTimeout(() => {
+                STATE.poemIndex = (STATE.poemIndex + 1) % POEMS.length;
+                poemEl.textContent = POEMS[STATE.poemIndex];
+                poemEl.classList.remove('poetic-fade-out');
+            }, 600);
+        });
+
+        // 切换氛围色调按钮
+        document.getElementById('btn-palette').addEventListener('click', (e) => {
+            e.stopPropagation();
+            const currentIdx = PALETTE_KEYS.indexOf(STATE.paletteKey);
+            const nextKey = PALETTE_KEYS[(currentIdx + 1) % PALETTE_KEYS.length];
+            STATE.paletteKey = nextKey;
+
+            const p = PALETTES[nextKey];
+            document.getElementById('palette-name').textContent = p.name;
+            const dot = document.getElementById('palette-dot');
+            dot.style.backgroundColor = p.dotColor;
+            dot.style.boxShadow = `0 0 8px ${p.dotColor}`;
+
+            // 更新现有小飞机的柔光配色
+            planes.forEach(plane => {
+                plane.bodyColor = p.planeColors[Math.floor(Math.random() * p.planeColors.length)];
+                plane.trailPrefix = p.trailColors[Math.floor(Math.random() * p.trailColors.length)];
+            });
+        });
+
+        // 纯享模式切换
+        const uiLayer = document.getElementById('ui-layer');
+        const btnExitPure = document.getElementById('btn-exit-pure');
+
+        document.getElementById('btn-pure').addEventListener('click', (e) => {
+            e.stopPropagation();
+            uiLayer.classList.add('opacity-0', 'pointer-events-none');
+            btnExitPure.classList.remove('hidden');
+        });
+
+        btnExitPure.addEventListener('click', (e) => {
+            e.stopPropagation();
+            uiLayer.classList.remove('opacity-0', 'pointer-events-none');
+            btnExitPure.classList.add('hidden');
+        });
+
+        // --- 9. 启动画面 ---
+        window.onload = function () {
+            resizeCanvas();
+
+            // 开场预铺满屏错落有致的小纸飞机雨，打开即惊艳
+            for (let i = 0; i < 36; i++) {
+                const plane = new RomanticPaperPlane();
+                plane.x = Math.random() * STATE.width;
+                plane.y = Math.random() * STATE.height;
+                planes.push(plane);
+            }
+
+            // 预撒落一些樱花花瓣
+            for (let i = 0; i < 24; i++) {
+                particles.push(new RomanticParticle(
+                    Math.random() * STATE.width,
+                    Math.random() * STATE.height,
+                    (Math.random() - 0.5) * 0.3,
+                    0.45 + Math.random() * 0.45,
+                    'petal'
+                ));
+            }
+
+            animate();
+        };
+    </script>
+</body>
+</html>
